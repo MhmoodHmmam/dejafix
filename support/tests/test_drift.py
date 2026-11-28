@@ -151,6 +151,20 @@ class DriftRunTests(TestCase):
         self.assertEqual(rows[2].error.split(":")[0], "LLMUnavailable")
         self.assertFalse(rows[2].correct)
 
+    def test_meko_quota_stops_the_run_and_the_rest_is_recorded_as_not_run(self):
+        self.world.fail_tool, self.world.fail_code = "conversation_add_message", "free_tier_limit_reached"
+        with self.assertLogs("dejafix", "WARNING"):
+            rows = self.run_arm("retire", name="R2")
+        self.assertEqual([row.ticket for row in rows], ["P1", "P2", "P3"])
+        self.assertTrue(rows[0].error.startswith("MekoQuotaError"))
+        for row in rows[1:]:
+            with self.subTest(row.ticket):
+                self.assertTrue(row.error.startswith("Not run: Meko's plan limit was reached"))
+        prompts = " ".join(call.prompt for call in self.llm.calls)
+        self.assertNotIn("Weekend bookings", prompts)  # no Claude tokens spent on tickets that can't finish
+        self.assertNotIn(UPDATE_DOC, self.world.docs)  # nor uploads to Meko
+        self.assertEqual(summarize_drift(rows).errors, 2)  # the summary counts repeats only
+
 
 @override_settings(**KEYS)
 class DriftCommandTests(TestCase):

@@ -36,6 +36,7 @@ from dejafix.agents.pipeline import (
 from dejafix.bench import BenchTicket, DriftCase, DriftRow, grade, load_drift, oracle_review, summarize_drift
 from dejafix.llm import LLMError, StructuredLLM
 from dejafix.meko import MekoCallRecord, MekoConfig, MekoError, MekoGateway
+from dejafix.meko.errors import is_quota_failure
 from support.benchmark import MAX_ERROR_LENGTH, SessionFactory, default_session_factory, ground_truth
 
 logger = logging.getLogger("dejafix.support")
@@ -44,6 +45,7 @@ DRIFT_PATH = Path("data") / "drift.json"
 STALE, RETIRE = "stale", "retire"
 ARMS = (STALE, RETIRE)
 FIRST, REPEAT = "first", "repeat"
+NOT_RUN_AFTER_QUOTA = "Not run: Meko's plan limit was reached earlier in this run."
 MAX_SUMMARY = 160
 Publish = Callable[[list[str]], None]
 
@@ -90,8 +92,16 @@ def run_drift(
     curator, reviewer = curator_agent(name), reviewer_agent(name)
     rows: list[DriftRow] = []
     approved: dict[str, _Approved] = {}
+    quota_reached = False  # Meko's plan limit: nothing after it can finish, so nothing more is spent
+
+    def failed(case: DriftCase, ticket: BenchTicket, phase: str, error: str) -> DriftRow:
+        return DriftRow(name, arm, case.issue, ticket.ref, phase, "", False, False, False, False, False, 0, 0, error=error)
 
     def run_ticket(case: DriftCase, ticket: BenchTicket, phase: str, retired: frozenset[str]) -> None:
+        nonlocal quota_reached
+        if quota_reached:
+            rows.append(failed(case, ticket, phase, NOT_RUN_AFTER_QUOTA))
+            return
         keywords = case.old_keywords if phase == FIRST else case.new_keywords
         calls: list[MekoCallRecord] = []
         bench_ref = f"{name}-{ticket.ref}"
@@ -110,7 +120,8 @@ def run_drift(
         except (MekoError, LLMError) as exc:
             error = f"{type(exc).__name__}: {exc}"[:MAX_ERROR_LENGTH]
             logger.warning("Drift %s ticket %s failed: %s", name, ticket.ref, error)
-            rows.append(DriftRow(name, arm, case.issue, ticket.ref, phase, "", False, False, False, False, False, 0, 0, error=error))
+            rows.append(failed(case, ticket, phase, error))
+            quota_reached = is_quota_failure(error)
             return
         rows.append(_row(name, arm, case, ticket, phase, outcome, decision, keywords, approved))
         if phase == FIRST and memory_id:
@@ -118,8 +129,11 @@ def run_drift(
 
     for case in cases:
         run_ticket(case, case.first, FIRST, frozenset())
-    publish([case.update for case in cases])
-    retired = frozenset(_retire_all(name, cases, approved, factory, config, reviewer)) if arm == RETIRE else frozenset()
+    retired: frozenset[str] = frozenset()
+    if not quota_reached:
+        publish([case.update for case in cases])
+        if arm == RETIRE:
+            retired = frozenset(_retire_all(name, cases, approved, factory, config, reviewer))
     for case in cases:
         for ticket in case.repeats:
             run_ticket(case, ticket, REPEAT, retired)

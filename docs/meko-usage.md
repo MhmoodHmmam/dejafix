@@ -126,6 +126,31 @@ From the self-learning loop (week 3, live): two weak searches went from Meko's "
 Each article ranked first in the knowledge base for its search. The top match overall was a past
 conversation, which is why we record the article's own rank.
 
+## What each action costs in Meko requests
+
+Meko's free tier caps `conversation_add_message` at 1,000 for the account's lifetime, and every
+agent step is one traced turn. Counted against the stateful fake Meko, which runs the same pipeline
+code as live (`support/tests/test_quota.py` fails if this table drifts from the code):
+
+| Action | `conversation_add_message` | All Meko calls |
+|---|---|---|
+| Run the agents on a new ticket | 4 | 14 |
+| Run the agents on a repeat ticket (reuses a shared fix) | 3 | 10 |
+| Approve a fix (shared as collective memory) | 1 | 5 |
+| Reject a fix (stored as a correction) | 1 | 4 |
+
+So a new ticket and its approval cost 5 of the 1,000 turns, and a repeat costs 3. Live, the 19
+tickets in the recorded demo used 9 to 15 Meko calls each. The benchmarks cost far more, because
+every arm runs 36 tickets in a fresh datapack.
+
+When the limit is reached, Meko answers `free_tier_limit_reached` or a `FREE_TIER_...` code, and
+the gateway raises `MekoQuotaError`. The app then:
+- says so on the page, with a 503 instead of a 502;
+- keeps the ticket retryable, with nothing half-stored;
+- stops a benchmark at the first such error, so later tickets don't spend Claude tokens before failing.
+
+Other codes stay ordinary Meko errors.
+
 ## What we learned about Meko Cloud
 
 These were checked against the live service and are in the [decision log](decision-log.md):
@@ -140,8 +165,8 @@ These were checked against the live service and are in the [decision log](decisi
 - A promoted memory can't be updated or deleted through MCP yet (`memory_is_promoted`, GH #314).
 - The free tier has lifetime limits. Week 19 reached 1,000 `conversation_add_message` calls
   (`free_tier_limit_reached`) and the datapack limit (`FREE_TIER_DATAPACK_LIMIT`). Every agent
-  step is a traced turn, so a busy team needs a paid plan. The drift report names the run the
-  limit cut short and leaves it out of the comparison.
+  step is a traced turn, so a busy team needs a paid plan (see the costs above). The drift report
+  names the run the limit cut short and leaves it out of the comparison.
 
 ## Tools we don't use, and why
 

@@ -50,6 +50,11 @@ class Command(BaseCommand):
             self.stdout.write(f"{result.ticket_ref} w{result.wave} tokens={result.total_tokens:>6}  {outcome}")
         if progress.stopped_by_budget:
             self.stdout.write(self.style.WARNING(f"Stopped: token budget {run.token_budget:,} reached."))
+        if progress.stopped_by_quota:
+            self.stdout.write(self.style.WARNING(
+                "Stopped: Meko's plan limit was reached. The failed ticket runs again with the next batch, "
+                "once the plan allows more requests."
+            ))
         done = run.results.filter(error="").count()
         self.stdout.write(self.style.SUCCESS(
             f"{run.name}: {progress.ran} ran ({progress.failed} failed), {done}/{total} done, {spent_tokens(run):,} tokens so far."

@@ -22,7 +22,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from dejafix.llm import ClaudeLLM, StructuredLLM
-from dejafix.meko import MekoError
+from dejafix.meko import MekoError, MekoQuotaError
 from support import dashboard, memory, progress, runner
 from support.benchmark import calibration_for, ground_truth, summaries_for
 from support.forms import ApproveForm, GapDraftForm, RejectForm, RetireForm, gap_filter, ticket_filter
@@ -42,6 +42,16 @@ PAGE_SIZE = 50
 SERVICE_UNAVAILABLE = 503
 CONFLICT = 409
 UPSTREAM_FAILURE = 502
+
+# A quota is not an outage: it stays until the plan changes, so the message says what to do (R19).
+TICKET_QUOTA_MESSAGE = (
+    "Meko's plan limit was reached, so the agents stopped with nothing half-stored. "
+    "Run them again once the Meko plan allows more requests."
+)
+
+
+def quota_message(exc: MekoQuotaError, *, nothing: str) -> str:
+    return f"Meko's plan limit was reached ({exc.tool}: {exc.code}), so {nothing}. Try again once the Meko plan allows more requests."
 BAD_REQUEST = 400
 
 
@@ -201,6 +211,8 @@ def ticket_resolve(request: HttpRequest, ref: str) -> HttpResponse:
     ticket.refresh_from_db()
     if not finished:
         messages.info(request, f"{ticket.external_id}: the agents are working. This page follows each step as it finishes.")
+    elif ticket.failed_on_meko_quota:
+        return _ticket_page(request, ticket, status=SERVICE_UNAVAILABLE, error=TICKET_QUOTA_MESSAGE)
     elif ticket.status == Ticket.Status.FAILED:
         return _ticket_page(request, ticket, status=UPSTREAM_FAILURE, error=f"The agents failed: {ticket.failure_reason}")
     else:
@@ -252,6 +264,8 @@ def resolution_approve(request: HttpRequest, ref: str) -> HttpResponse:
         approve_resolution(resolution, user=request.user, note=form.cleaned_data["note"])
     except ReviewError as exc:
         return _ticket_page(request, resolution.ticket, status=CONFLICT, error=str(exc))
+    except MekoQuotaError as exc:
+        return _ticket_page(request, resolution.ticket, status=SERVICE_UNAVAILABLE, error=quota_message(exc, nothing="nothing was shared"))
     except MekoError as exc:
         return _ticket_page(request, resolution.ticket, status=UPSTREAM_FAILURE, error=f"Meko failed, nothing was shared: {exc}")
     messages.success(request, f"{ref}: approved and shared as collective memory.")
@@ -270,6 +284,8 @@ def resolution_reject(request: HttpRequest, ref: str) -> HttpResponse:
         reject_resolution(resolution, user=request.user, note=form.cleaned_data["note"])
     except ReviewError as exc:
         return _ticket_page(request, resolution.ticket, status=CONFLICT, error=str(exc))
+    except MekoQuotaError as exc:
+        return _ticket_page(request, resolution.ticket, status=SERVICE_UNAVAILABLE, error=quota_message(exc, nothing="nothing was stored"))
     except MekoError as exc:
         return _ticket_page(request, resolution.ticket, status=UPSTREAM_FAILURE, error=f"Meko failed, nothing was stored: {exc}")
     messages.success(request, f"{ref}: rejected; your note is now a learning for the resolvers.")
@@ -317,6 +333,8 @@ def memory_retire(request: HttpRequest, memory_id: str) -> HttpResponse:
         retire_fix(resolution, user=request.user, note=form.cleaned_data["note"])
     except ReviewError as exc:
         return _memory_page(request, status=CONFLICT, error=str(exc))
+    except MekoQuotaError as exc:
+        return _memory_page(request, status=SERVICE_UNAVAILABLE, error=quota_message(exc, nothing="nothing was retired"))
     except MekoError as exc:
         return _memory_page(request, status=UPSTREAM_FAILURE, error=f"Meko failed, nothing was retired: {exc}")
     messages.success(

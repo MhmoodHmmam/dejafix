@@ -381,6 +381,26 @@ class BenchmarkRunTests(TestCase):
         self.assertEqual(run.results.count(), 1)
         self.assertEqual(run.status, "running")
 
+    def test_meko_quota_stops_the_run_at_the_first_failed_ticket(self):
+        # Live, week 19: after the quota ran out, every later ticket still spent Claude tokens, then failed.
+        run = self.make_run()
+        self.world.fail_tool, self.world.fail_code = "conversation_add_message", "free_tier_limit_reached"
+        patches = [
+            mock.patch.object(benchmark_command.Command, "session_factory", staticmethod(self.factory)),
+            mock.patch.object(benchmark_command.Command, "llm_factory", staticmethod(lambda: self.llm)),
+            mock.patch.object(benchmark, "ground_truth", lambda: SMALL_TRUTH),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        out = StringIO()
+        with self.assertLogs("dejafix", "WARNING"):
+            call_command("benchmark", "B1", stdout=out)
+        self.assertEqual(run.results.count(), 1)
+        self.assertTrue(run.results.get().error.startswith("MekoQuotaError"))
+        self.assertIn("Stopped: Meko's plan limit was reached", out.getvalue())
+        self.assertIn("1 ran (1 failed)", out.getvalue())
+
     def test_run_that_is_not_set_up_is_refused(self):
         run = BenchmarkRun.objects.create(name="B9", arm="meko", token_budget=10)
         with self.assertRaises(ValueError):

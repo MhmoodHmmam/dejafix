@@ -236,9 +236,9 @@ def approve_resolution(
     try:
         result = async_to_sync(curate)()
     except MekoError:
-        # Release the claim so the reviewer can retry once Meko is back.
+        # Release the claim so the reviewer can retry once Meko is back; the note goes too, as in a rejection.
         Resolution.objects.filter(pk=resolution.pk).update(
-            review_status=Resolution.Review.PENDING, reviewed_by=None, reviewed_at=None
+            review_status=Resolution.Review.PENDING, reviewed_by=None, reviewed_at=None, human_note=""
         )
         raise
 

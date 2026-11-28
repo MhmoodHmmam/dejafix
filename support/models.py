@@ -13,6 +13,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from dejafix.meko.errors import is_quota_failure
+
 MAX_SUBJECT_LENGTH = 200
 MAX_BODY_LENGTH = 5000
 MAX_NOTE_LENGTH = 2000
@@ -55,6 +57,11 @@ class Ticket(models.Model):
         if self.status == self.Status.RUNNING:
             return self.updated_at is not None and self.updated_at < timezone.now() - self.STALE_RUN_AFTER
         return self.status in {self.Status.NEW, self.Status.FAILED}
+
+    @property
+    def failed_on_meko_quota(self) -> bool:
+        """The last run stopped because Meko's plan limit is reached: retrying works only after the plan changes."""
+        return self.status == self.Status.FAILED and is_quota_failure(self.failure_reason)
 
 
 class Resolution(models.Model):

@@ -49,6 +49,7 @@ from dejafix.bench import (
 )
 from dejafix.llm import LLMError, StructuredLLM
 from dejafix.meko import MekoCallRecord, MekoConfig, MekoError, MekoGateway, MekoSession, MekoToolError
+from dejafix.meko.errors import is_quota_failure
 from support.models import BenchmarkResult, BenchmarkRun
 
 logger = logging.getLogger("dejafix.support")
@@ -163,6 +164,7 @@ class RunProgress:
     failed: int = 0
     tokens: int = 0
     stopped_by_budget: bool = False
+    stopped_by_quota: bool = False  # Meko's plan limit: later tickets would spend Claude tokens, then fail
     finished: bool = False
 
 
@@ -200,6 +202,9 @@ def run_benchmark(
         progress.ran += 1
         progress.failed += bool(result.error)
         progress.tokens += result.total_tokens
+        if is_quota_failure(result.error):
+            progress.stopped_by_quota = True
+            break
 
     if run.results.filter(error="").count() >= len(truth.tickets):
         BenchmarkRun.objects.filter(pk=run.pk).update(status=BenchmarkRun.Status.DONE, finished_at=timezone.now())

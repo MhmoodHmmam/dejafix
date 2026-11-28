@@ -219,6 +219,12 @@ shared cache for the progress.
 
 Login allows five failed attempts per username and address in 15 minutes, then answers 429.
 
+On Meko's free tier, the account has 1,000 traced turns for its lifetime. A new ticket and its
+approval use 5 of them, and a repeat ticket uses 3
+([what each action costs](docs/meko-usage.md#what-each-action-costs-in-meko-requests)). When
+the limit is reached, the page says so (503). The ticket keeps nothing half-stored and runs again
+once the plan allows more requests.
+
 With `DJANGO_DEBUG` off (the default), add `--insecure` to `runserver` so it serves the CSS and
 JavaScript locally. The pages follow the system's light or dark theme, work at phone width, and work
 without JavaScript; `app.js` only adds the live timer, double-submit protection and copy buttons.

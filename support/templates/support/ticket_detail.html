@@ -45,7 +45,8 @@
         <div><strong id="customer-title">{{ ticket.customer }}</strong><span>Customer message</span></div>
       </div>
       <div class="ticket-body" dir="auto">{{ ticket.body|linebreaksbr }}</div>
-      {% if ticket.failure_reason %}<p class="error"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>Last run failed: {{ ticket.failure_reason }}</span></p>{% endif %}
+      {% if ticket.failed_on_meko_quota %}<p class="error"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>Meko's plan limit was reached, so the last run stopped with nothing half-stored. Run the agents again once the Meko plan allows more requests. ({{ ticket.failure_reason }})</span></p>
+      {% elif ticket.failure_reason %}<p class="error"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>Last run failed: {{ ticket.failure_reason }}</span></p>{% endif %}
       {% if running %}
       <div class="live" data-progress-url="{% url 'support:ticket_progress' ticket.external_id %}" role="status" aria-live="polite">
         <div class="busy-head"><span class="spinner" aria-hidden="true"></span>Agents working<span class="busy-clock" data-elapsed></span></div>

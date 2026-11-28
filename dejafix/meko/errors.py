@@ -35,3 +35,22 @@ class MekoToolError(MekoError):
         self.code = code
         self.detail = detail
         super().__init__(f"{tool}: {code}" + (f" ({detail})" if detail else ""))
+
+
+# Codes Meko's free tier answered with, live (decision log R18): the request quota and the datapack cap.
+QUOTA_CODE = "free_tier_limit_reached"
+QUOTA_CODE_PREFIX = "FREE_TIER_"
+
+
+class MekoQuotaError(MekoToolError):
+    """Meko refused because the account's plan limit is reached. Not transient: retrying spends nothing
+    but more requests, so callers stop and say so. Unknown codes stay MekoToolError (the safe side)."""
+
+    @staticmethod
+    def matches(code: str) -> bool:
+        return code == QUOTA_CODE or code.startswith(QUOTA_CODE_PREFIX)
+
+
+def is_quota_failure(reason: str) -> bool:
+    """True for a failure stored as "MekoQuotaError: ..." (Ticket.failure_reason, benchmark errors)."""
+    return reason.startswith(f"{MekoQuotaError.__name__}:")

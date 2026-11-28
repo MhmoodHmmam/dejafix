@@ -695,3 +695,28 @@
 - **Sources:**
   - [read] Live replies in this session: the quota errors, quoted above.
   - [source] `support/benchmark.py` (`_run_ticket`, `_simulated_review`) and `dejafix/bench.py` (`grade`, `oracle_review`), reused rather than copied.
+
+## R19: Meko's plan limits, named clearly and budgeted (week 20)
+- **Question:** in week 19 the free tier's limits were reached live. The app showed a raw `MekoToolError`, and the benchmarks went on spending Claude tokens on tickets that could only fail.
+- **Decision:**
+  - `MekoQuotaError(MekoToolError)` is raised by `parse_tool_result` for `free_tier_limit_reached` and every `FREE_TIER_...` code, the two kinds seen live. Unknown codes stay `MekoToolError`, the safe side. Because it is a subclass, every existing `except MekoError` still catches it.
+  - `is_quota_failure(reason)` recognises a stored failure (`MekoQuotaError: ...`), so `Ticket.failed_on_meko_quota` needs no migration.
+  - Pages: running the agents, approve, reject and retire answer 503 with "Meko's plan limit was reached ... try again once the Meko plan allows more requests". Other Meko failures stay 502. The ticket stays FAILED and retryable, with nothing half-stored.
+  - Benchmarks: `run_benchmark` stops at the first quota failure (`stopped_by_quota`), and the failed ticket runs again with the next batch. `run_drift` records the remaining tickets as "Not run", skips the update upload and the retirements, and the run is left out of the comparison, as in R18.
+  - Budget: `docs/meko-usage.md` lists the Meko requests per action, counted against the stateful fake. A test fails if the table drifts from the code. A new ticket is 4 traced turns (14 calls), a repeat is 3 (10), an approval is 1 (5), and a rejection is 1 (4).
+- **Found while testing:** a failed approval released its claim but kept the reviewer's note on the pending fix. It is now cleared, as a failed rejection already did.
+- **Rejected:**
+  - Retrying on a quota error: the limit is lifetime, so retries only add requests.
+  - Matching the error text at each call site: fragile and repeated.
+  - 429: that status is for the client's own request rate, and the limit here is the server's upstream plan.
+- **Status code:** RFC 9110 defines 503 as a temporary condition "likely alleviated after some delay". A plan limit lasts until the plan changes, so 503 fits imperfectly. It matches how the app already answers missing keys (503), and no `Retry-After` is sent because the wait is unknown.
+- **Tests:** +11:
+  - gateway: 4;
+  - pages and budget: 5 (`support/tests/test_quota.py`);
+  - benchmark: 1;
+  - drift: 1.
+- **Sources:**
+  - [read] RFC 9110, §15.6.4 "503 Service Unavailable" (rfc-editor.org, this session).
+  - [read] Meko's live quota replies, recorded in R18.
+  - [source] `dejafix/meko/gateway.py`, `parse_tool_result`: the in-band `{"error": code}` path.
+  - [knowledge] RFC 6585 §4, 429 Too Many Requests: rate limiting of the requesting client.

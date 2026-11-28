@@ -29,6 +29,7 @@ from dejafix.meko.errors import (
     MekoArgumentError,
     MekoAuthError,
     MekoError,
+    MekoQuotaError,
     MekoTimeout,
     MekoToolError,
     MekoUnavailable,
@@ -139,7 +140,8 @@ def parse_tool_result(tool: str, result: CallToolResult) -> Any:
     except json.JSONDecodeError:
         return text
     if isinstance(payload, Mapping) and isinstance(payload.get("error"), str):
-        raise MekoToolError(tool, payload["error"], _truncate(str(payload.get("detail", ""))))
+        code, detail = payload["error"], _truncate(str(payload.get("detail", "")))
+        raise (MekoQuotaError if MekoQuotaError.matches(code) else MekoToolError)(tool, code, detail)
     return payload
 
 

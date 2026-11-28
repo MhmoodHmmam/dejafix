@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx2
 from django.test import SimpleTestCase
+from mcp.types import CallToolResult, TextContent
 
 from dejafix.meko import (
     MekoArgumentError,
     MekoAuthError,
+    MekoError,
+    MekoQuotaError,
     MekoSession,
     MekoTimeout,
     MekoToolError,
     MekoUnavailable,
 )
-from dejafix.meko.gateway import RETRY_BASE_DELAY_SECONDS, _translate_connection_error
+from dejafix.meko.errors import is_quota_failure
+from dejafix.meko.gateway import RETRY_BASE_DELAY_SECONDS, _translate_connection_error, parse_tool_result
 from dejafix.tests.fakes import TEST_CONFIG, TEST_DATAPACK_ID, build_fake_meko
 
 
@@ -173,3 +179,35 @@ class ConnectionErrorTranslationTests(SimpleTestCase):
     def test_auth_error_message_never_contains_the_key(self):
         translated = _translate_connection_error(self._status_error(401))
         self.assertNotIn(TEST_CONFIG.api_key, str(translated))
+
+
+def inband_error(code: str) -> CallToolResult:
+    return CallToolResult(content=[TextContent(type="text", text=json.dumps({"error": code, "detail": "limit"}))])
+
+
+class QuotaErrorTests(SimpleTestCase):
+    """Live, week 19: Meko's free tier answered free_tier_limit_reached and FREE_TIER_DATAPACK_LIMIT."""
+
+    def test_free_tier_codes_raise_quota_error(self):
+        for code in ("free_tier_limit_reached", "FREE_TIER_DATAPACK_LIMIT"):
+            with self.subTest(code=code), self.assertRaises(MekoQuotaError) as caught:
+                parse_tool_result("conversation_add_message", inband_error(code))
+            self.assertEqual((caught.exception.tool, caught.exception.code), ("conversation_add_message", code))
+
+    def test_other_tool_errors_stay_tool_errors(self):
+        for code in ("internal_error", "messages_missing", "not_free_tier_limit_reached"):
+            with self.subTest(code=code), self.assertRaises(MekoToolError) as caught:
+                parse_tool_result("memory_add", inband_error(code))
+            self.assertNotIsInstance(caught.exception, MekoQuotaError)
+
+    def test_quota_error_is_caught_as_meko_error(self):
+        # Every existing handler catches MekoError or MekoToolError, so none of them changes.
+        self.assertTrue(issubclass(MekoQuotaError, MekoToolError))
+        self.assertTrue(issubclass(MekoQuotaError, MekoError))
+
+    def test_stored_failure_reasons_are_recognised(self):
+        error = MekoQuotaError("conversation_add_message", "free_tier_limit_reached", "Limit of 1000")
+        self.assertTrue(is_quota_failure(f"{type(error).__name__}: {error}"))
+        for reason in ("", "MekoToolError: memory_add: internal_error", "LLMRefused: declined"):
+            with self.subTest(reason=reason):
+                self.assertFalse(is_quota_failure(reason))
