@@ -72,8 +72,9 @@ the 17 reuses the fix had been approved on a ticket the other resolver solved.
 
 ## Request handling on the staff pages
 
-- Server-rendered templates, one stylesheet, no JavaScript. A strict Content-Security-Policy
-  blocks all scripts (the Django admin is exempt).
+- Server-rendered templates and one stylesheet. `app.js` only adds the live timer, double-submit
+  protection and copy buttons; every page works without it. The Content-Security-Policy allows
+  scripts and styles from our own static files only (the Django admin is exempt).
 - Staff only, with a change permission per action. CSRF on every form.
 - 400 for invalid input, 409 for a state conflict (for example, approving twice), 502 when Meko or
   Claude fails. Nothing is stored after a failure.

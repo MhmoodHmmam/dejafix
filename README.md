@@ -61,9 +61,14 @@ week 11 fix to how corrections are retrieved.
 | Correct on repeat tickets, of 24 | 17 / 18 | **22 / 19 / 21** |
 | Avg tokens on repeat tickets | 5,348 / 5,329 | **3,537 / 3,670 / 3,681** (about −31% to −34%) |
 | Tickets a human had to handle, of 36 | 36 / 36 | **19 / 20 / 19** |
-| Next ticket correct after a human correction | – | 3 of 3 / 1 of 4 / **2 of 3** |
+| Next ticket correct after a human correction | – | **3 of 3 / 1 of 4 / 2 of 3** |
 | Lookalike tickets correct, of 6 (runs 2 and 3) | 4 | **6 / 6** |
 | Wrong reuse / injection tickets stored | 0 / 0 of 2 | 0 / 0 of 2 |
+
+*A human had to handle* counts every ticket that was not closed by reusing an approved fix, so the
+docs-only arm is 36 of 36 by definition. The simulated reviewer approves only fixes that pass the
+grader's own keyword check, so the accuracy of reused fixes is partly true by construction; tokens,
+reuse counts and wrong reuses (0) are the least circular numbers ([how it is graded](#benchmark-with-and-without-shared-memory)).
 
 **Lookalikes** (T037–T042) read like one issue but are caused by another, for example a payout
 that arrived on time but short (the currency fee, not the weekend delay). With shared memory,
@@ -217,7 +222,8 @@ finishes (step name, tokens, Meko calls) and then the result. A second click, or
 process, which suits this single-process server; several processes would need a worker process and a
 shared cache for the progress.
 
-Login allows five failed attempts per username and address in 15 minutes, then answers 429.
+Login allows five failed attempts per username and address in 15 minutes, then answers 429. The
+admin's own login page sends people to it, and failed or throttled logins are logged (hashed username).
 
 On Meko's free tier, the account has 1,000 traced turns for its lifetime. A new ticket and its
 approval use 5 of them, and a repeat ticket uses 3
@@ -288,8 +294,11 @@ they cover the 36 core tickets; D2, M2 and M3 cover all 42.
 ```
 
 - **Grading:** each issue has ground-truth keywords in `data/tickets.json`. The agents never see them.
-- **Simulated reviewer:** in the Meko arm, a reviewer approves or rejects each new fix right away. Its
-  rejection notes name the missing keywords, so it is a kinder reviewer than a busy human.
+- **Simulated reviewer:** in the Meko arm, a reviewer approves or rejects each new fix right away. It
+  approves a fix only when the fix passes the same keyword check that grades it, and its rejection notes
+  name the missing keywords. So every fix in shared memory has already passed the grader, and the accuracy
+  of reused fixes is partly true by construction. Tokens, reuse counts and wrong reuses (0) are the least
+  circular results.
 
 ## Tests
 

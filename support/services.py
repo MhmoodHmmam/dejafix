@@ -69,9 +69,9 @@ def claim_ticket(ticket: Ticket) -> bool:
     New and failed tickets can be claimed, and so can a RUNNING one whose run went stale (the
     server stopped mid-run)."""
     stale_before = timezone.now() - Ticket.STALE_RUN_AFTER
-    claimable = Q(status__in=[Ticket.Status.NEW, Ticket.Status.FAILED]) | Q(
-        status=Ticket.Status.RUNNING, updated_at__lt=stale_before
-    )
+    claimable = Q(status__in=[Ticket.Status.NEW, Ticket.Status.FAILED])
+    if not progress.recently_active(ticket.pk):  # a slow run that still reports steps is not taken over
+        claimable |= Q(status=Ticket.Status.RUNNING, updated_at__lt=stale_before)
     claimed = Ticket.objects.filter(claimable, pk=ticket.pk).update(
         status=Ticket.Status.RUNNING, failure_reason="", updated_at=timezone.now()
     )
@@ -235,8 +235,9 @@ def approve_resolution(
 
     try:
         result = async_to_sync(curate)()
-    except MekoError:
+    except Exception:
         # Release the claim so the reviewer can retry once Meko is back; the note goes too, as in a rejection.
+        # Any failure releases it, not only a MekoError, or the fix would stay claimed for good; it is raised again.
         Resolution.objects.filter(pk=resolution.pk).update(
             review_status=Resolution.Review.PENDING, reviewed_by=None, reviewed_at=None, human_note=""
         )
@@ -284,7 +285,7 @@ def reject_resolution(
 
     try:
         result = async_to_sync(correct)()
-    except MekoError:
+    except Exception:  # any failure releases the claim, then is raised again
         Resolution.objects.filter(pk=resolution.pk).update(
             review_status=Resolution.Review.PENDING, reviewed_by=None, reviewed_at=None, human_note=""
         )
@@ -350,8 +351,8 @@ def retire_fix(
 
     try:
         result = async_to_sync(retire)()
-    except MekoError:
-        # Release the claim: the fix stays shared and can be retired once Meko is back.
+    except Exception:
+        # Release the claim on any failure, then raise it again: the fix stays shared and can be retired later.
         Resolution.objects.filter(pk=resolution.pk).update(retired_at=None, retired_by=None, retirement_note="")
         raise
 

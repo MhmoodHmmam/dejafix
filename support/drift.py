@@ -299,8 +299,17 @@ def build_report(runs: Mapping[str, Mapping[str, Any]], *, generated_at: str) ->
         "- The retirement reason names the new answer, as a person retiring a fix would. The product update is",
         "  in the knowledge base in both arms.",
         "- The simulated reviewer is the same as in the main benchmark: it approves a complete fix at once.",
-        "",
     ]
+    for name, run in ordered:
+        if run["arm"] == RETIRE:
+            repeats = [row for row in rows[name] if row.phase == REPEAT]
+            reused = sum(row.source == "reused" for row in repeats)
+            lines.append(
+                f"- In {name}, {reused} of {len(repeats)} repeats reused a fix approved after the change; the others were "
+                "solved again and needed a person, which is most of the retire arm's extra tokens. Why the newly approved "
+                "fixes were not reused more often was not measured."
+            )
+    lines.append("")
     data = {
         "generated_at": generated_at,
         "runs": {name: {"arm": run["arm"], "summary": asdict(summaries[name])} for name, run in ordered},

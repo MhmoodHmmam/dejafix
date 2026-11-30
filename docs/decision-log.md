@@ -720,3 +720,37 @@
   - [read] Meko's live quota replies, recorded in R18.
   - [source] `dejafix/meko/gateway.py`, `parse_tool_result`: the in-band `{"error": code}` path.
   - [knowledge] RFC 6585 §4, 429 Too Many Requests: rate limiting of the requesting client.
+
+## R20: an independent review before submission (week 21)
+- **Question:** after twenty weeks of building, what would a judge, and a security reviewer, find that we missed?
+- **Method:** two reviewers that had not written the code, given the repository and not our conclusions. One read it as a judge against the five criteria; the other went through all the application code against the OWASP Top 10:2025. I checked every finding against the files before acting on it.
+- **Dependencies:**
+  - No GitHub security advisory affects any pinned version.
+  - Django 5.2.19 is the newest 5.2 release and includes the fixes for the November 3 advisories.
+  - psycopg 3.3.8 → 3.3.9, a patch release: it fixes client-side quoting of negative-zero numbers, which could produce a `--` SQL comment (Django uses client-side binding with psycopg 3), and it improves waiting on Windows. Checked with the suite and a read-only `showmigrations` on the Meko Postgres cluster.
+- **Security, fixed (each with a test that failed first, `support/tests/test_final_review.py`):**
+  - S1 (A07): `/admin/login/` was Django's own login, with no failure limit. It now redirects to the throttled `/login/`. Each attempt is counted before the password is checked, so a burst of parallel posts can't all read a low count.
+  - S2 (A06/A08): a retired fix still reached the librarian as "human-approved" (`approved_fixes_for`), and could come back as documentation. Retired fixes are excluded.
+  - S4 (A10): an error that wasn't a `MekoError` (an MCP stream error, say) left an approval, rejection, retirement or publish claimed forever. Any failure now releases the claim and is raised again.
+  - S5 (A06): a run whose ticket `updated_at` was over 5 minutes old could be taken over while it was still reporting steps. A run that reported a step within 10 minutes (longer than the slowest Claude call, 120 s × 3 attempts) is not taken over. The progress record is per process, like the agents' pool, and before the first step the 5-minute rule still applies.
+  - S6 (A08): the reviewer's note could be rewritten in the admin after the decision, while the case file and the learning in Meko kept the original. It is read-only once the fix is approved or rejected.
+  - S7 (A09): failed and throttled logins are logged (address and a hash of the username, never the password), and `django.security` reaches the console with `DEBUG` off.
+- **Docs, fixed (the judge's findings):**
+  - The simulated reviewer approves with the same keyword check that grades, so the accuracy of reused fixes is partly true by construction. The README, the benchmark report and the submission now say so, and name tokens, reuse counts and wrong reuses as the least circular results.
+  - "A human had to handle" is every ticket not closed by reuse, so docs-only is 36 of 36 by definition. Now said under the table.
+  - The drift report computes how often the retire arm reused a newly approved fix (1 of 6 live) and says the cause was not measured.
+  - Also: no selective bold, the trust claim narrowed to what the code checks (Meko agent identity; the API key is the boundary), "half" and "a third" explained, `architecture.md` no longer says "no JavaScript", and stale counts corrected.
+- **Deferred:**
+  - S3, the reply on the reuse path is written from the ticket text without review.
+  - J3, retirements live in the app's database, not in Meko.
+  - J11, a short quick start at the top of the README.
+  - A form for new tickets is a new feature.
+- **Rejected:**
+  - A per-username lockout across addresses: it would let anyone lock a staff member out.
+  - Refreshing `updated_at` from the step callback: it runs inside the agents' event loop, where the ORM may not be used.
+- **Sources:**
+  - [read] Django docs, "Archive of security issues" (docs.djangoproject.com, this session): the latest entries are dated November 3, 2026, with 5.2 patches.
+  - [read] PyPI release lists for the seven packages, and GitHub's advisory database (`gh api advisories`) for each pinned version: none.
+  - [read] psycopg "Release notes", 3.3.9.
+  - [source] `django/contrib/admin/sites.py` (installed 5.2.19), `AdminSite.login`, checked this session: a plain `LoginView` with `AdminAuthenticationForm` and no failure limit.
+  - [knowledge] OWASP Top 10:2025 and the OWASP Authentication Cheat Sheet (account lockout trade-offs).

@@ -81,7 +81,7 @@ Django connects with TLS required (`sslmode=require`, or a stricter mode), a 10 
 and health-checked persistent connections. A half-configured database stops the app at startup
 instead of silently falling back to SQLite.
 
-Checked live: the whole test suite passed on this cluster (184 tests, 11 minutes, as every query
+Checked live in week 7: the whole test suite passed on this cluster (184 tests then, 11 minutes, as every query
 crosses the network). Each query costs a round trip of about 140 ms, so the dashboard uses 7
 queries (it used 11) and loads in about 1 second. The first load after 5 minutes also waits about
 4 seconds for Meko's live context quality, which is then cached.
@@ -173,7 +173,7 @@ These were checked against the live service and are in the [decision log](decisi
 | Tools | Why not |
 |---|---|
 | `memory_get_by_id` | The searches already return what the resolver needs, with match quality. |
-| `memory_update`, `memory_delete_by_id`, `memory_delete_all` | Memories are never edited. A better fix is a new approval; a wrong one gets a correction. That keeps the history auditable. |
+| `memory_update`, `memory_delete_by_id`, `memory_delete_all` | DejaFix doesn't edit memories: a better fix is a new approval, and a wrong one gets a correction, which keeps the history auditable. To retire a fix we tried `memory_update` and `memory_delete_by_id`, and Meko refuses both for a promoted memory (see "A shared fix can be retired" above). |
 | `conversation_get`, `conversation_list`, `conversation_update`, `conversation_delete` | We write traces; people read them in the Meko portal or on the ticket page. |
 | `datapack_update`, `datapack_delete`, `datapack_search`, `datapack_describe` | One datapack per environment, plus one per benchmark arm. We never delete anything. |
 | `artifact_get` | Case files are written for audit. They are read in the portal, not by the agents. |

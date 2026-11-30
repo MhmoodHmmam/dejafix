@@ -155,7 +155,10 @@ def approved_fixes_for(gap: KnowledgeGap) -> list[str]:
     """Human-approved fixes behind the gap's ticket, in the curator's memory format."""
     if not gap.ticket_id:
         return []
-    resolutions = Resolution.objects.filter(ticket_id=gap.ticket_id, review_status=Resolution.Review.APPROVED).select_related("ticket")
+    # A retired fix is no longer approved knowledge: it must not come back as documentation (R20).
+    resolutions = Resolution.objects.filter(
+        ticket_id=gap.ticket_id, review_status=Resolution.Review.APPROVED, retired_at__isnull=True
+    ).select_related("ticket")
     return [
         format_fix_memory(
             signature=resolution.problem_signature,
@@ -242,8 +245,9 @@ def publish_gap(
 
     try:
         uploaded = async_to_sync(publish)()
-    except MekoError:
-        # Release the claim so the reviewer can retry once Meko is back.
+    except Exception:
+        # Any failure releases the claim, not only a MekoError (an MCP stream error, say), and is
+        # raised again; otherwise the gap would stay PUBLISHING for good.
         KnowledgeGap.objects.filter(pk=gap.pk, status=KnowledgeGap.Status.PUBLISHING).update(
             status=previous, published_by=None, published_at=None
         )

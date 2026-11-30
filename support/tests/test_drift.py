@@ -196,6 +196,13 @@ class DriftCommandTests(TestCase):
         with self.assertRaisesMessage(CommandError, "already"):
             call_command("drift_benchmark", "run", "S1", "--arm", "stale", "--skip-seed", stdout=StringIO())
 
+    def test_report_says_how_often_the_retire_arm_reused_a_newly_approved_fix(self):
+        # Week 21 review: live, R1 reused a fix approved after the change on 1 of 6 repeats, which the
+        # report didn't say, though it explains most of the retire arm's extra tokens.
+        call_command("drift_benchmark", "run", "R1", "--arm", "retire", "--skip-seed", stdout=StringIO())
+        report = (self.folder / "drift.md").read_text(encoding="utf-8")
+        self.assertRegex(report, r"In R1, \d of 2 repeats reused a fix approved after the change")
+
     def test_a_run_with_failed_tickets_is_left_out_of_the_comparison_and_named(self):
         # Live, week 19: run S2 hit Meko's free-tier quota halfway; comparing it would be unfair.
         call_command("drift_benchmark", "run", "S1", "--arm", "stale", "--skip-seed", stdout=StringIO())

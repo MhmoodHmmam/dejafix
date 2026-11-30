@@ -103,7 +103,7 @@ Retrieve step (`retired_fixes_skipped`, `learnings: 1`) and its fix.
 
 ### 4:13–4:43 · Does shared memory help? The benchmark
 
-**Show:** the top table of [benchmark.md](benchmark.md) (all four runs), then `/benchmark/` and
+**Show:** the top table of [benchmark.md](benchmark.md) (all five runs), then `/benchmark/` and
 its lookalike rows (T037–T042).
 
 > Same agents, same 36 tickets, in separate Meko datapacks: two runs without shared memory and

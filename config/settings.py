@@ -156,6 +156,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
-        "dejafix": {"handlers": ["console"], "level": env_str("DEJAFIX_LOG_LEVEL", "INFO"), "propagate": False}
+        "dejafix": {"handlers": ["console"], "level": env_str("DEJAFIX_LOG_LEVEL", "INFO"), "propagate": False},
+        # CSRF failures, disallowed hosts and other suspicious requests; Django prints these only with DEBUG on.
+        "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }

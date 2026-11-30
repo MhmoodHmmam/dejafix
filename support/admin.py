@@ -52,6 +52,13 @@ class ResolutionAdmin(admin.ModelAdmin):
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
+    def get_readonly_fields(self, request: HttpRequest, obj: Resolution | None = None) -> tuple[str, ...]:
+        # Once a fix is approved or rejected, its note is part of the decision (and of the case file
+        # and the learning in Meko), so nobody rewrites it afterwards (R20).
+        if obj is not None and obj.review_status != Resolution.Review.PENDING:
+            return (*self.readonly_fields, "human_note")
+        return self.readonly_fields
+
     @admin.action(description="Approve and share as collective memory", permissions=["change"])
     def approve_selected(self, request: HttpRequest, queryset: QuerySet[Resolution]) -> None:
         for resolution in queryset.select_related("ticket"):

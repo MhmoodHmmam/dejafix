@@ -18,8 +18,8 @@ human-approved fixes are remembered.
 Support teams solve the same problem again and again, because every agent, human or AI, starts from
 zero. DejaFix is a team of Claude agents (triage, resolver, reviewer, curator, librarian) that share
 one memory in Meko. Before solving anything, the resolver searches Meko for fixes a human approved,
-human corrections, and the documentation. A repeat problem reuses an approved fix at about half the
-tokens, with no human needed. A fix becomes collective memory only after a person approves it, and a
+human corrections, and the documentation. A repeat problem that reuses an approved fix costs about
+half the tokens of solving it again (about 2.7k against 5.3k), with no human needed. A fix becomes collective memory only after a person approves it, and a
 rejection note becomes a learning the next resolver must apply. Every step is a traced Meko
 conversation turn, every human decision leaves a case file as a Meko artifact, and Meko's
 self-learning grades show which help articles are missing.
@@ -35,12 +35,15 @@ and three Meko runs (run 1 / 2 / 3).
 | Correct on repeat tickets, of 24 | 17 / 18 | **22 / 19 / 21** |
 | Avg tokens on repeat tickets | 5,348 / 5,329 | **3,537 / 3,670 / 3,681** (about −31% to −34%) |
 | Tickets a human had to handle, of 36 | 36 / 36 | **19 / 20 / 19** |
-| Next ticket correct after a human correction | – | 3 of 3 / 1 of 4 / **2 of 3** |
+| Next ticket correct after a human correction | – | **3 of 3 / 1 of 4 / 2 of 3** |
 | Lookalike tickets correct, of 6 (runs 2 and 3) | 4 | **6 / 6** |
 | Wrong reuse / injection tickets stored | 0 / 0 of 2 | 0 / 0 of 2 |
 
 **Honest limits:**
-- The reviewer in the benchmark is simulated, and kinder than a busy human.
+- The reviewer in the benchmark is simulated. It approves only fixes that pass the same keyword check
+  used for grading, and its rejection notes name the missing keywords. So the accuracy of reused fixes
+  is partly true by construction; tokens, reuse counts and wrong reuses (0) are the least circular results.
+- *A human had to handle* counts every ticket not closed by reuse, so docs-only is 36 of 36 by definition.
 - There are two or three runs per arm, so the report shows every run instead of one average.
 - The reuse threshold alone would not stop a lookalike: searched with raw ticket text, one wrong fix
   scored 0.90 against a 0.80 threshold. The triage signature and the reuse check are the guard, and
@@ -68,7 +71,8 @@ DejaFix calls 23 Meko tools; [meko-usage.md](meko-usage.md) lists each one with 
 
 ## Impact (25%)
 
-- About a third fewer tokens on repeat tickets, and about half the tickets need no person.
+- About a third fewer tokens on repeat tickets on average (not every repeat is reused; a reused one costs
+  about half), and about half the tickets need no person.
 - Human judgment, not the model, decides what becomes shared memory. A correction changes what the
   next agent does, and the reviewer escalates a fix that ignores one.
 - Shared memory can be corrected, not only grown: a person retires a fix that turned out wrong or
@@ -88,7 +92,7 @@ DejaFix calls 23 Meko tools; [meko-usage.md](meko-usage.md) lists each one with 
   themes, works without JavaScript, strict Content-Security-Policy.
 - Agents run in the background: the ticket page shows each real step as it finishes, a ticket
   can't be started twice, and login is throttled.
-- 311 tests on Python 3.12, 3.13 and 3.14, run by GitHub Actions on every push against an in-process fake of Meko's MCP server; a second job runs the README's demo steps on a fresh database and checks the pages over HTTP.
+- 324 tests on Python 3.12, 3.13 and 3.14, run by GitHub Actions on every push against an in-process fake of Meko's MCP server; a second job runs the README's demo steps on a fresh database and checks the pages over HTTP.
 - A final OWASP Top 10 review fixed five findings (two race conditions, an unhandled upload error,
   unvalidated values written to `.env`, a stale publish) and now requires a written reason to approve
   a fix the reviewer agent escalated.
@@ -97,8 +101,9 @@ DejaFix calls 23 Meko tools; [meko-usage.md](meko-usage.md) lists each one with 
 ## Innovation (15%)
 
 - Trust is checked when memory is read: only the curator's fixes and the human-review agent's
-  corrections count, so memories Meko extracts from conversations, or a poisoning attempt, can't
-  steer the agents.
+  corrections count (by Meko agent identity). Memories Meko extracts from conversations, and anything
+  a customer writes in a ticket, can't become trusted memory: only a person's approval or note does.
+  Anyone holding the datapack's API key could still write as the curator, so the key is the boundary.
 - A measured self-learning loop: Meko's own grades choose the articles to write, and its replay
   proves whether they helped.
 - A benchmark with lookalike tickets that tests the main danger of shared memory: reusing the wrong fix.
